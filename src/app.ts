@@ -30,6 +30,53 @@ function validate(validatableInput: Validatable) {
     return isValid;
 }
 
+//listener type
+type Listener = (items: Project[]) => void
+
+//enum for project status
+enum ProjectStatus {Active, Finished}
+
+//Project class
+class Project {
+    constructor(public id: string, public title: string, 
+        public description: string, public people: number, public status: ProjectStatus){}
+}
+
+//Project State Management
+class ProjectState {
+    private Projects: Project[] = [];
+    private listeners: Listener[] = [];
+    private static instance: ProjectState;
+
+    private constructor(){}
+
+    addProject(title: string, description: string, people: number) {
+        const newProjectObj = new Project(Math.random().toString(), title, description, people, ProjectStatus.Active)
+
+        this.Projects.push(newProjectObj);
+
+        for(let listenerFun of this.listeners) {
+            listenerFun(this.Projects.slice());
+        }
+    }
+
+    static getInstance() {
+        if(this.instance) {
+            return this.instance;
+        }
+        this.instance = new ProjectState();
+
+        return this.instance;
+    }
+
+    addListener(listenerFun: Listener) {
+        this.listeners.push(listenerFun);
+    }
+
+}
+
+const projectState = ProjectState.getInstance();
+
 
 //decorator
 function autoBind(_: any, _1: string, descriptor: PropertyDescriptor) {
@@ -45,6 +92,55 @@ function autoBind(_: any, _1: string, descriptor: PropertyDescriptor) {
 }
 
 
+
+//Project List class
+class ProjectList {
+    projectListTemplate: HTMLTemplateElement;
+    hostElement: HTMLDivElement;
+    sectionElement: HTMLElement;
+    assignedProjects: Project[];
+
+    constructor(private type: 'active' | 'finished') {
+        this.projectListTemplate = document.querySelector("#project-list")! as HTMLTemplateElement;
+        this.hostElement = document.querySelector("#app")! as HTMLDivElement;
+
+        const importSectionNode = document.importNode(this.projectListTemplate.content, true);
+        this.sectionElement = importSectionNode.firstElementChild as HTMLElement;
+        this.sectionElement.id = `${this.type}-projects`;
+        this.assignedProjects = [];
+        projectState.addListener((projects: Project[]) => {
+            this.assignedProjects = projects;
+            console.log('!', this.assignedProjects);
+            this.renderProjects();
+        })
+        this.attachSectionToContainer();
+        this.renderContent();
+    }
+
+    private renderProjects() {
+        const listEl = document.querySelector(`#${this.type}-projects-list`);
+        console.log(this.assignedProjects);
+        for(let project of this.assignedProjects) {
+            const listElItem = document.createElement('li');
+            listElItem.textContent = project.title;
+            listEl?.appendChild(listElItem);
+        }
+    }
+
+
+    private renderContent() {
+        const listId = `${this.type}-projects-list`;
+        this.sectionElement.querySelector("ul")!.id= listId;
+        this.sectionElement.querySelector("h2")!.textContent = this.type.toUpperCase() + " PROJECTS";
+    }
+
+    private attachSectionToContainer() {
+        this.hostElement.insertAdjacentElement("beforeend", this.sectionElement)
+    }
+}
+
+
+//Get Project Input Class
 class ProjectInputForm {
     projectInputsTemplate: HTMLTemplateElement;
     hostElement: HTMLDivElement;
@@ -118,6 +214,7 @@ class ProjectInputForm {
         if(Array.isArray(enteredData)) {
             const [title, description, people] = enteredData;
             console.log(title, description, people);
+            projectState.addProject(title, description, people);
             this.clearInputData();
         }
     }
@@ -129,3 +226,5 @@ class ProjectInputForm {
 }
 
 const projectInput = new ProjectInputForm();
+const activeProjectList = new ProjectList('active');
+const finishedProjectList = new ProjectList("finished");
